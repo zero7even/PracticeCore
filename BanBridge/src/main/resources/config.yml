@@ -1,0 +1,10 @@
+# Velocity server name as defined in velocity.toml
+target-server: smp
+
+# If true, only global bans or bans scoped to the Practice server are routed.
+# The LiteBans API Entry#getServerScope() is checked when available.
+route-server-scoped-bans: true
+
+messages:
+  connecting: "&cYour Practice ban is active. Connecting you to SMP jail..."
+  not-online: "&eBanBridge: target is not online on this Practice server."
