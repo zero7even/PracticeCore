@@ -1,5 +1,5 @@
 # Shared secret; set the exact same value in SMPCore jail.yml under bridge.secret.
-bridge-secret: "CHANGE-ME-TO-A-LONG-RANDOM-SECRET"
+bridge-secret: ""
 
 # Velocity server name as defined in velocity.toml
 target-server: smp
