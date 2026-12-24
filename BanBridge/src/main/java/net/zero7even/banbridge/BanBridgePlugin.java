@@ -11,11 +11,18 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerKickEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.File;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Base64;
+import org.bukkit.configuration.file.YamlConfiguration;
 import java.util.UUID;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,12 +35,17 @@ public final class BanBridgePlugin extends JavaPlugin implements Listener {
     private final AtomicBoolean listenerRegistered = new AtomicBoolean(false);
     private final Set<UUID> recentlyBanned = ConcurrentHashMap.newKeySet();
     private final Set<UUID> transferring = ConcurrentHashMap.newKeySet();
+    private final List<String> pendingUnbans = new ArrayList<>();
+    private File pendingFile;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        pendingFile = new File(getDataFolder(), "pending-unbans.yml");
+        loadPendingUnbans();
         getServer().getMessenger().registerOutgoingPluginChannel(this, BUNGEE_CHANNEL);
         getServer().getPluginManager().registerEvents(this, this);
+        Bukkit.getScheduler().runTaskTimer(this, this::flushPendingUnbans, 100L, 100L);
 
         if (Bukkit.getPluginManager().getPlugin("LiteBans") == null) {
             getLogger().severe("LiteBans is required. Disabling BanBridge.");
@@ -90,6 +102,7 @@ public final class BanBridgePlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        savePendingUnbans();
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, BUNGEE_CHANNEL);
     }
 
@@ -136,17 +149,62 @@ public final class BanBridgePlugin extends JavaPlugin implements Listener {
 
     private void routeUnban(UUID uuid, Entry entry) {
         Player carrier = Bukkit.getPlayer(uuid);
-        if (carrier == null) {
-            carrier = Bukkit.getOnlinePlayers().stream().findFirst().orElse(null);
-        }
-        if (carrier == null) {
-            getLogger().warning("Could not forward Practice unban for " + uuid + ": no online carrier on Practice.");
-            return;
-        }
-
+        if (carrier == null) carrier = Bukkit.getOnlinePlayers().stream().findFirst().orElse(null);
         String server = getConfig().getString("target-server", "smp");
         byte[] payload = createUnbanPayload(uuid, entry);
-        forward(carrier, server, payload);
+        if (carrier == null || !forward(carrier, server, payload)) {
+            queueUnban(payload);
+        }
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        Bukkit.getScheduler().runTaskLater(this, this::flushPendingUnbans, 20L);
+    }
+
+    private synchronized void queueUnban(byte[] payload) {
+        pendingUnbans.add(Base64.getEncoder().encodeToString(payload));
+        savePendingUnbans();
+        getLogger().warning("Queued a Practice unban for delivery to SMP when a Practice player is online.");
+    }
+
+    private synchronized void loadPendingUnbans() {
+        if (pendingFile == null || !pendingFile.exists()) return;
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(pendingFile);
+        pendingUnbans.clear();
+        pendingUnbans.addAll(yaml.getStringList("messages"));
+    }
+
+    private synchronized void savePendingUnbans() {
+        if (pendingFile == null) return;
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("messages", new ArrayList<>(pendingUnbans));
+        try {
+            if (!pendingFile.getParentFile().exists()) pendingFile.getParentFile().mkdirs();
+            yaml.save(pendingFile);
+        } catch (IOException error) {
+            getLogger().severe("Could not save pending unban queue: " + error.getMessage());
+        }
+    }
+
+    private void flushPendingUnbans() {
+        Player carrier = Bukkit.getOnlinePlayers().stream().findFirst().orElse(null);
+        if (carrier == null) return;
+        String server = getConfig().getString("target-server", "smp");
+        synchronized (this) {
+            var iterator = pendingUnbans.iterator();
+            while (iterator.hasNext()) {
+                String encoded = iterator.next();
+                try {
+                    byte[] payload = Base64.getDecoder().decode(encoded);
+                    if (forward(carrier, server, payload)) iterator.remove();
+                } catch (IllegalArgumentException error) {
+                    iterator.remove();
+                    getLogger().warning("Discarded invalid queued unban payload.");
+                }
+            }
+            savePendingUnbans();
+        }
     }
 
     private byte[] createBanPayload(UUID uuid, String playerName, Entry entry) {
