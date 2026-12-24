@@ -46,5 +46,5 @@ The player transfer is delayed briefly after forwarding so the punishment record
 - Keep LiteBans on Practice as the source for Practice-origin bans. SMPCore does not need LiteBans installed on SMP; it stores and enforces the imported sentence internally.
 - If you want LiteBans to remain installed on SMP for unrelated reasons, configure its server scopes carefully so Practice bans do not reject players before they reach the jail.
 - Online ban routing requires the player to be connected to Practice when the ban event fires. If a player is already offline when banned, BanBridge cannot transfer an offline player; a future Velocity pre-connect integration would be needed to redirect later connection attempts.
-- Unban forwarding needs at least one player online on Practice to carry the BungeeCord plugin message. If the Practice backend is empty at the moment of unban, the imported sentence remains until its expiry or staff release.
+- Unban forwarding uses any online Practice player as the plugin-message carrier. If Practice is empty at the moment of unban, BanBridge queues the payload in `pending-unbans.yml` and retries when a player joins.
 - Test the installed LiteBans build's event ordering and Velocity forwarding on a staging server before production use.
