@@ -129,6 +129,7 @@ public final class BanBridgePlugin extends JavaPlugin implements Listener {
         byte[] payload = createBanPayload(uuid, target.getName(), entry);
         if (!forward(target, server, payload)) {
             transferring.remove(uuid);
+            recentlyBanned.remove(uuid);
             return;
         }
 
