@@ -1,5 +1,9 @@
+# Shared secret; set the exact same value in SMPCore jail.yml under bridge.secret.
+bridge-secret: "CHANGE-ME-TO-A-LONG-RANDOM-SECRET"
+
 # Velocity server name as defined in velocity.toml
 target-server: smp
+transfer-delay-ticks: 10
 
 # If true, only global bans or bans scoped to the Practice server are routed.
 # The LiteBans API Entry#getServerScope() is checked when available.
