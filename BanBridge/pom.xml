@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>net.zero7even</groupId>
+    <artifactId>banbridge</artifactId>
+    <version>1.0.0</version>
+    <properties>
+        <maven.compiler.release>21</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+    <repositories>
+        <repository>
+            <id>papermc</id>
+            <url>https://repo.papermc.io/repository/maven-public/</url>
+        </repository>
+    </repositories>
+    <dependencies>
+        <dependency>
+            <groupId>io.papermc.paper</groupId>
+            <artifactId>paper-api</artifactId>
+            <version>1.21.11-R0.1-SNAPSHOT</version>
+            <scope>provided</scope>
+        </dependency>
+        <!-- Copy your licensed LiteBans.jar here locally; it is not committed or redistributed. -->
+        <dependency>
+            <groupId>litebans</groupId>
+            <artifactId>litebans-api-local</artifactId>
+            <version>2.18.7</version>
+            <scope>system</scope>
+            <systemPath>${project.basedir}/libs/LiteBans.jar</systemPath>
+        </dependency>
+    </dependencies>
+    <build>
+        <finalName>BanBridge-1.0.0</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>3.13.0</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.0</version>
+                <executions><execution><phase>package</phase><goals><goal>shade</goal></goals></execution></executions>
+            </plugin>
+        </plugins>
+        <resources><resource><directory>src/main/resources</directory><filtering>true</filtering></resource></resources>
+    </build>
+</project>
