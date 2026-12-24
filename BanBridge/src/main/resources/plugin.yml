@@ -1,0 +1,14 @@
+name: BanBridge
+version: 1.0.0
+main: net.zero7even.banbridge.BanBridgePlugin
+api-version: '1.21'
+description: Routes players banned on Practice to the SMP jail through Velocity.
+depend: [LiteBans]
+commands:
+  banbridge:
+    description: BanBridge administration and diagnostics
+    usage: /banbridge status
+    permission: banbridge.admin
+permissions:
+  banbridge.admin:
+    default: op
