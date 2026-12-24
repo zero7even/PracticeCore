@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class BanBridgePlugin extends JavaPlugin {
 
     private static final String BUNGEE_CHANNEL = "BungeeCord";
+    private static final String JAIL_CHANNEL = "zero7even:jail";
     private final AtomicBoolean listenerRegistered = new AtomicBoolean(false);
 
     @Override
@@ -30,43 +31,51 @@ public final class BanBridgePlugin extends JavaPlugin {
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
+        if (getConfig().getString("bridge-secret", "").isBlank()) {
+            getLogger().severe("bridge-secret is empty. Set the same secret in BanBridge and SMPCore jail.yml.");
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
 
         try {
             Events.get().register(new Events.Listener() {
                 @Override
                 public void entryAdded(Entry entry) {
-                    if (entry == null || !"ban".equalsIgnoreCase(entry.getType())) {
-                        return;
-                    }
-
+                    if (entry == null || !"ban".equalsIgnoreCase(entry.getType())) return;
                     String rawUuid = entry.getUuid();
-                    if (rawUuid == null || rawUuid.isBlank()) {
-                        return;
-                    }
-
-                    final UUID uuid;
+                    if (rawUuid == null || rawUuid.isBlank()) return;
+                    UUID uuid;
                     try {
                         uuid = UUID.fromString(rawUuid);
                     } catch (IllegalArgumentException ignored) {
                         getLogger().warning("Ignoring LiteBans ban entry with invalid UUID: " + rawUuid);
                         return;
                     }
+                    Bukkit.getScheduler().runTask(BanBridgePlugin.this, () -> routeBan(uuid, entry));
+                }
 
-                    // LiteBans callbacks are asynchronous. Resolve and message the player
-                    // only on the server thread.
-                    Bukkit.getScheduler().runTask(BanBridgePlugin.this, () -> routeBannedPlayer(uuid));
+                @Override
+                public void entryRemoved(Entry entry) {
+                    if (entry == null || !"ban".equalsIgnoreCase(entry.getType())) return;
+                    String rawUuid = entry.getUuid();
+                    if (rawUuid == null || rawUuid.isBlank()) return;
+                    UUID uuid;
+                    try {
+                        uuid = UUID.fromString(rawUuid);
+                    } catch (IllegalArgumentException ignored) {
+                        return;
+                    }
+                    Bukkit.getScheduler().runTask(BanBridgePlugin.this, () -> routeUnban(uuid, entry));
                 }
             });
             listenerRegistered.set(true);
         } catch (Throwable error) {
             getLogger().severe("Could not register LiteBans API listener: " + error.getMessage());
-            getLogger().severe("Ensure the local compile dependency matches the installed LiteBans version.");
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
 
-        getLogger().info("BanBridge enabled. LiteBans ban events will route online players to "
-                + getConfig().getString("target-server", "smp") + ".");
+        getLogger().info("BanBridge enabled. Practice bans will be mirrored to SMPCore jail and online targets transferred to SMP.");
     }
 
     @Override
@@ -74,34 +83,131 @@ public final class BanBridgePlugin extends JavaPlugin {
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, BUNGEE_CHANNEL);
     }
 
-    private void routeBannedPlayer(UUID uuid) {
-        Player player = Bukkit.getPlayer(uuid);
-        if (player == null || !player.isOnline()) {
-            getLogger().fine("Banned player " + uuid + " is not online on Practice; no server transfer needed.");
+    private void routeBan(UUID uuid, Entry entry) {
+        Player target = Bukkit.getPlayer(uuid);
+        if (target == null || !target.isOnline()) {
+            getLogger().fine("Banned player " + uuid + " is offline; no immediate transfer.");
             return;
         }
 
-        String target = getConfig().getString("target-server", "smp");
-        if (target == null || target.isBlank()) {
-            getLogger().severe("target-server is empty; cannot route banned player " + player.getName());
-            return;
-        }
+        String server = getConfig().getString("target-server", "smp");
+        byte[] payload = createBanPayload(uuid, target.getName(), entry);
+        if (!forward(target, server, payload)) return;
 
-        player.sendMessage(color(getConfig().getString(
+        target.sendMessage(color(getConfig().getString(
                 "messages.connecting",
                 "&cYour Practice ban is active. Connecting you to SMP jail..."
         )));
 
+        // Forward the authoritative punishment first so SMPCore can persist it
+        // before the player completes the backend transfer.
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (target.isOnline()) connect(target, server);
+        }, Math.max(1L, getConfig().getLong("transfer-delay-ticks", 10L)));
+    }
+
+    private void routeUnban(UUID uuid, Entry entry) {
+        Player carrier = Bukkit.getPlayer(uuid);
+        if (carrier == null) {
+            carrier = Bukkit.getOnlinePlayers().stream().findFirst().orElse(null);
+        }
+        if (carrier == null) {
+            getLogger().warning("Could not forward Practice unban for " + uuid + ": no online carrier on Practice.");
+            return;
+        }
+
+        String server = getConfig().getString("target-server", "smp");
+        byte[] payload = createUnbanPayload(uuid, entry);
+        forward(carrier, server, payload);
+    }
+
+    private byte[] createBanPayload(UUID uuid, String playerName, Entry entry) {
+        String externalId = readString(entry, "getId", "getRandomID");
+        if (externalId == null || externalId.isBlank()) externalId = uuid.toString();
+        String reason = readString(entry, "getReason");
+        String issuer = readString(entry, "getBannedByName", "getExecutor", "getActor");
+        long until = readLong(entry, "getUntil", "getExpiresAt");
+
+        try (ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+             DataOutputStream out = new DataOutputStream(bytes)) {
+            out.writeUTF("BAN");
+            out.writeUTF(getConfig().getString("bridge-secret", ""));
+            out.writeUTF(uuid.toString());
+            out.writeUTF(externalId);
+            out.writeUTF(playerName);
+            out.writeUTF(reason == null ? "Practice server ban" : reason);
+            out.writeUTF(issuer == null ? "Practice staff" : issuer);
+            out.writeLong(until > 0L ? until : -1L);
+            return bytes.toByteArray();
+        } catch (IOException error) {
+            throw new IllegalStateException("Could not encode ban payload", error);
+        }
+    }
+
+    private byte[] createUnbanPayload(UUID uuid, Entry entry) {
+        String externalId = readString(entry, "getId", "getRandomID");
+        if (externalId == null || externalId.isBlank()) externalId = uuid.toString();
+        try (ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+             DataOutputStream out = new DataOutputStream(bytes)) {
+            out.writeUTF("UNBAN");
+            out.writeUTF(getConfig().getString("bridge-secret", ""));
+            out.writeUTF(uuid.toString());
+            out.writeUTF(externalId);
+            return bytes.toByteArray();
+        } catch (IOException error) {
+            throw new IllegalStateException("Could not encode unban payload", error);
+        }
+    }
+
+    private boolean forward(Player carrier, String targetServer, byte[] payload) {
+        try (ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+             DataOutputStream out = new DataOutputStream(bytes)) {
+            out.writeUTF("Forward");
+            out.writeUTF(targetServer);
+            out.writeUTF(JAIL_CHANNEL);
+            out.writeShort(payload.length);
+            out.write(payload);
+            carrier.sendPluginMessage(this, BUNGEE_CHANNEL, bytes.toByteArray());
+            return true;
+        } catch (IOException error) {
+            getLogger().severe("Failed to forward jail event to " + targetServer + ": " + error.getMessage());
+            return false;
+        }
+    }
+
+    private void connect(Player player, String targetServer) {
         try (ByteArrayOutputStream bytes = new ByteArrayOutputStream();
              DataOutputStream out = new DataOutputStream(bytes)) {
             out.writeUTF("Connect");
-            out.writeUTF(target);
+            out.writeUTF(targetServer);
             player.sendPluginMessage(this, BUNGEE_CHANNEL, bytes.toByteArray());
             getLogger().info("Requested proxy transfer for banned Practice player " + player.getName()
-                    + " (" + uuid + ") to " + target + ".");
+                    + " (" + player.getUniqueId() + ") to " + targetServer + ".");
         } catch (IOException error) {
-            getLogger().severe("Failed to send proxy transfer for " + player.getName() + ": " + error.getMessage());
+            getLogger().severe("Failed to connect " + player.getName() + " to SMP: " + error.getMessage());
         }
+    }
+
+    private String readString(Object target, String... methods) {
+        for (String method : methods) {
+            try {
+                Object value = target.getClass().getMethod(method).invoke(target);
+                if (value != null) return String.valueOf(value);
+            } catch (ReflectiveOperationException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private long readLong(Object target, String... methods) {
+        for (String method : methods) {
+            try {
+                Object value = target.getClass().getMethod(method).invoke(target);
+                if (value instanceof Number number) return number.longValue();
+            } catch (ReflectiveOperationException ignored) {
+            }
+        }
+        return -1L;
     }
 
     private String color(String input) {
@@ -118,6 +224,7 @@ public final class BanBridgePlugin extends JavaPlugin {
             sender.sendMessage(color("&aBanBridge: enabled"));
             sender.sendMessage(color("&7LiteBans listener: " + (listenerRegistered.get() ? "&a registered" : "&c not registered")));
             sender.sendMessage(color("&7Target server: &f" + getConfig().getString("target-server", "smp")));
+            sender.sendMessage(color("&7Bridge secret: " + (getConfig().getString("bridge-secret", "").isBlank() ? "&c missing" : "&a configured")));
             return true;
         }
         sender.sendMessage(color("&cUsage: /banbridge status"));
