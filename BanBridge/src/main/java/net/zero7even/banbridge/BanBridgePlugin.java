@@ -130,6 +130,7 @@ public final class BanBridgePlugin extends JavaPlugin implements Listener {
         if (!forward(target, server, payload)) {
             transferring.remove(uuid);
             recentlyBanned.remove(uuid);
+            target.kickPlayer(color("&cYour Practice ban is active. Contact staff if you believe this is an error."));
             return;
         }
 
