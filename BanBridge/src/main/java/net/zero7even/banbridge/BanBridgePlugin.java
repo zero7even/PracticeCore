@@ -7,24 +7,33 @@ import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.UUID;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public final class BanBridgePlugin extends JavaPlugin {
+public final class BanBridgePlugin extends JavaPlugin implements Listener {
 
     private static final String BUNGEE_CHANNEL = "BungeeCord";
     private static final String JAIL_CHANNEL = "zero7even:jail";
     private final AtomicBoolean listenerRegistered = new AtomicBoolean(false);
+    private final Set<UUID> recentlyBanned = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> transferring = ConcurrentHashMap.newKeySet();
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         getServer().getMessenger().registerOutgoingPluginChannel(this, BUNGEE_CHANNEL);
+        getServer().getPluginManager().registerEvents(this, this);
 
         if (Bukkit.getPluginManager().getPlugin("LiteBans") == null) {
             getLogger().severe("LiteBans is required. Disabling BanBridge.");
@@ -51,6 +60,7 @@ public final class BanBridgePlugin extends JavaPlugin {
                         getLogger().warning("Ignoring LiteBans ban entry with invalid UUID: " + rawUuid);
                         return;
                     }
+                    recentlyBanned.add(uuid);
                     Bukkit.getScheduler().runTask(BanBridgePlugin.this, () -> routeBan(uuid, entry));
                 }
 
@@ -83,16 +93,32 @@ public final class BanBridgePlugin extends JavaPlugin {
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, BUNGEE_CHANNEL);
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onLiteBansKick(PlayerKickEvent event) {
+        UUID uuid = event.getPlayer().getUniqueId();
+        if (!recentlyBanned.contains(uuid)) return;
+        // LiteBans normally kicks an online banned player. Cancel that kick so
+        // the player can be transferred to SMP instead of disconnected.
+        event.setCancelled(true);
+        getLogger().info("Intercepted LiteBans kick for " + event.getPlayer().getName() + "; routing to SMP jail.");
+    }
+
     private void routeBan(UUID uuid, Entry entry) {
+        if (!transferring.add(uuid)) return;
         Player target = Bukkit.getPlayer(uuid);
         if (target == null || !target.isOnline()) {
+            transferring.remove(uuid);
+            recentlyBanned.remove(uuid);
             getLogger().fine("Banned player " + uuid + " is offline; no immediate transfer.");
             return;
         }
 
         String server = getConfig().getString("target-server", "smp");
         byte[] payload = createBanPayload(uuid, target.getName(), entry);
-        if (!forward(target, server, payload)) return;
+        if (!forward(target, server, payload)) {
+            transferring.remove(uuid);
+            return;
+        }
 
         target.sendMessage(color(getConfig().getString(
                 "messages.connecting",
@@ -103,6 +129,8 @@ public final class BanBridgePlugin extends JavaPlugin {
         // before the player completes the backend transfer.
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (target.isOnline()) connect(target, server);
+            transferring.remove(uuid);
+            recentlyBanned.remove(uuid);
         }, Math.max(1L, getConfig().getLong("transfer-delay-ticks", 10L)));
     }
 
