@@ -56,7 +56,7 @@ public final class PunishmentBridgeCommand implements CommandExecutor {
             return true;
         }
 
-        Player target = Bukkit.getPlayerExact(args[0]);
+        Player target = findOnlinePlayer(args[0]);
         if (target == null) {
             sender.sendMessage(color("&cThe target must be online on Practice to receive the jail transfer."));
             return true;
@@ -118,7 +118,7 @@ public final class PunishmentBridgeCommand implements CommandExecutor {
             return true;
         }
 
-        Player onlineTarget = Bukkit.getPlayerExact(args[0]);
+        Player onlineTarget = findOnlinePlayer(args[0]);
         OfflinePlayer cachedTarget = onlineTarget == null ? Bukkit.getOfflinePlayerIfCached(args[0]) : null;
         UUID uuid = onlineTarget != null ? onlineTarget.getUniqueId()
                 : cachedTarget != null ? cachedTarget.getUniqueId() : null;
@@ -145,6 +145,15 @@ public final class PunishmentBridgeCommand implements CommandExecutor {
         String reason = join(args, 1, "Removed by Practice staff");
         sender.sendMessage(color("&aUnban request forwarded for " + args[0] + ". &7Reason: " + reason));
         return true;
+    }
+
+    private Player findOnlinePlayer(String name) {
+        Player exact = Bukkit.getPlayerExact(name);
+        if (exact != null) return exact;
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            if (online.getName().equalsIgnoreCase(name)) return online;
+        }
+        return null;
     }
 
     private boolean bridgeEnabled() {
