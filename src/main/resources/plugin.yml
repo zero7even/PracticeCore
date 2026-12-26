@@ -2,7 +2,7 @@ name: PixCore
 version: '1.0'
 main: com.pixra.pixcore.PixCore
 api-version: '1.21'
-softdepend: [StrikePractice, PlaceholderAPI]
+softdepend: [StrikePractice, PlaceholderAPI, LiteBans]
 commands:
   pix:
     description: PixCore admin commands
@@ -24,3 +24,11 @@ commands:
   party:
     description: Party commands (redirects to StrikePractice party)
     usage: /party <create|invite|join|kick|leave|disband|info|chat|fight>
+
+  jailbridge:
+    description: Practice to SMP jail bridge diagnostics
+    usage: /jailbridge <status|flush>
+    permission: pixcore.jailbridge.admin
+permissions:
+  pixcore.jailbridge.admin:
+    default: op
