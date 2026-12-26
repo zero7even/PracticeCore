@@ -116,13 +116,15 @@ public class HologramManager {
     private void loadStandingConfig() {
         standingCfgFile = new File(plugin.getDataFolder(), "standing-holograms.yml");
         if (!standingCfgFile.exists()) {
-            plugin.saveResource("standing-holograms.yml", false);
-            if (!standingCfgFile.exists()) {
-                try {
-                    standingCfgFile.createNewFile();
-                } catch (IOException e) {
-                    e.printStackTrace();
+            try {
+                File parent = standingCfgFile.getParentFile();
+                if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                    throw new IOException("Could not create plugin data folder: " + parent);
                 }
+                standingCfgFile.createNewFile();
+            } catch (IOException e) {
+                plugin.getLogger().severe("Could not create standing-holograms.yml: " + e.getMessage());
+                throw new IllegalStateException("Cannot initialize standing hologram configuration", e);
             }
         }
         standingCfg = YamlConfiguration.loadConfiguration(standingCfgFile);
