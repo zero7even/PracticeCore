@@ -279,6 +279,8 @@ public final class JailBridgeManager implements Listener, PluginMessageListener 
         }
     }
 
+    public void flushPendingMessages() { flushQueue(); }
+
     private void flushQueue() {
         Player carrier = firstOnlinePlayer();
         if (carrier == null) return;
