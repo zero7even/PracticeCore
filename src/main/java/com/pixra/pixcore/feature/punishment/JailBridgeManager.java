@@ -136,14 +136,16 @@ public final class JailBridgeManager implements Listener {
         else recentlyBanned.remove(uuid);
 
         Player carrier = target != null ? target : firstOnlinePlayer();
-        if (carrier == null || !forward(carrier, payload)) {
+        boolean forwarded = carrier != null && forward(carrier, payload);
+        if (!forwarded) {
             enqueue("BAN:" + externalId, payload);
-            plugin.getLogger().warning("Queued Practice ban " + externalId + " because no plugin-message carrier was online.");
+            plugin.getLogger().warning("Queued Practice ban " + externalId + " because it could not be forwarded yet.");
         } else {
             plugin.getLogger().info("Forwarded Practice ban " + externalId + " for " + playerName + " to " + targetServer() + ".");
         }
 
-        if (target != null && target.isOnline() && plugin.getConfig().getBoolean("jail-bridge.transfer-online-banned-player", true)) {
+        if (forwarded && target != null && target.isOnline()
+                && plugin.getConfig().getBoolean("jail-bridge.transfer-online-banned-player", true)) {
             transferToSmp(target);
         }
     }
@@ -285,13 +287,33 @@ public final class JailBridgeManager implements Listener {
                 Map.Entry<String, String> queued = iterator.next();
                 try {
                     byte[] payload = Base64.getDecoder().decode(queued.getValue());
-                    if (forward(carrier, payload)) iterator.remove();
+                    if (forward(carrier, payload)) {
+                        String key = queued.getKey();
+                        iterator.remove();
+                        if (key.startsWith("BAN:") && plugin.getConfig().getBoolean("jail-bridge.transfer-online-banned-player", true)) {
+                            UUID targetId = payloadTargetUuid(payload);
+                            Player target = targetId == null ? null : Bukkit.getPlayer(targetId);
+                            if (target != null && target.isOnline()) transferToSmp(target);
+                        }
+                    }
                 } catch (IllegalArgumentException error) {
                     plugin.getLogger().warning("Discarding malformed queued jail-bridge payload " + queued.getKey() + ".");
                     iterator.remove();
                 }
             }
             saveQueue();
+        }
+    }
+
+    private UUID payloadTargetUuid(byte[] payload) {
+        try {
+            DataInputStream in = new DataInputStream(new ByteArrayInputStream(payload));
+            in.readUTF();
+            in.readUTF();
+            return UUID.fromString(in.readUTF());
+        } catch (IOException | IllegalArgumentException error) {
+            plugin.getLogger().log(Level.WARNING, "Could not read queued jail-bridge target UUID.", error);
+            return null;
         }
     }
 
