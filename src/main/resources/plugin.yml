@@ -24,3 +24,22 @@ commands:
   party:
     description: Party commands (redirects to StrikePractice party)
     usage: /party <create|invite|join|kick|leave|disband|info|chat|fight>
+  ban:
+    description: Forward a permanent Practice punishment to SMPCore.
+    usage: /ban <player> [reason]
+    permission: pixcore.punishment.create
+  tempban:
+    description: Forward a temporary Practice punishment to SMPCore.
+    usage: /tempban <player> <time> [reason]
+    permission: pixcore.punishment.create
+  unban:
+    description: Forward a Practice punishment removal to SMPCore.
+    usage: /unban <player> [reason]
+    permission: pixcore.punishment.remove
+permissions:
+  pixcore.punishment.create:
+    description: Allows creating Practice-origin bans.
+    default: op
+  pixcore.punishment.remove:
+    description: Allows removing Practice-origin bans.
+    default: op
