@@ -68,6 +68,10 @@ public final class JailBridgeManager implements Listener {
                 @Override
                 public void entryAdded(Entry entry) {
                     if (!isBan(entry)) return;
+                    if (shouldRouteScope(entry)) {
+                        UUID uuid = readUuid(entry);
+                        if (uuid != null) recentlyBanned.add(uuid);
+                    }
                     Bukkit.getScheduler().runTask(plugin, () -> handleBan(entry));
                 }
 
