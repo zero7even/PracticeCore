@@ -1,6 +1,8 @@
 package com.pixra.pixcore;
 
 import com.pixra.pixcore.command.LeaderboardCommand;
+import com.pixra.pixcore.command.JailBridgeCommand;
+import com.pixra.pixcore.feature.punishment.JailBridgeManager;
 import com.pixra.pixcore.command.PartyCommand;
 import com.pixra.pixcore.command.PixCommand;
 import com.pixra.pixcore.command.PixFfaCommand;
@@ -170,6 +172,7 @@ public class PixCore extends JavaPlugin {
     public PixFfaManager           pixFfaManager;
     private MatchListener          matchListener;
     private EndMatchEffectService  endMatchEffectService;
+    private JailBridgeManager      jailBridgeManager;
 
     public final Set<Object>             drawFights              = new HashSet<>();
 
@@ -210,6 +213,8 @@ public class PixCore extends JavaPlugin {
         clearAllCaches();
         startLeaderboardBackupTask();
         loadPluginResources();
+        jailBridgeManager = new JailBridgeManager(this);
+        jailBridgeManager.enable();
         registerCommands();
         setupIntegrations();
         registerJoinBootstrapListener();
@@ -226,6 +231,7 @@ public class PixCore extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (this.jailBridgeManager != null) this.jailBridgeManager.disable();
         if (this.pixFfaManager != null) {
             this.pixFfaManager.shutdown(false);
         }
@@ -297,6 +303,7 @@ public class PixCore extends JavaPlugin {
         registerCommand("pixffa", new PixFfaCommand(this));
         registerCommand("savelayout", new SaveLayoutCommand(this));
         registerCommand("leaderboard", new LeaderboardCommand(this));
+        if (jailBridgeManager != null) registerCommand("jailbridge", new JailBridgeCommand(jailBridgeManager));
     }
 
     private void registerCommand(String commandName, CommandExecutor executor) {
