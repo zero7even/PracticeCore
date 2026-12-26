@@ -2,6 +2,7 @@ package com.pixra.pixcore;
 
 import com.pixra.pixcore.command.LeaderboardCommand;
 import com.pixra.pixcore.command.PartyCommand;
+import com.pixra.pixcore.command.PunishmentBridgeCommand;
 import com.pixra.pixcore.command.PixCommand;
 import com.pixra.pixcore.command.PixFfaCommand;
 import com.pixra.pixcore.command.SaveLayoutCommand;
@@ -210,6 +211,7 @@ public class PixCore extends JavaPlugin {
         clearAllCaches();
         startLeaderboardBackupTask();
         loadPluginResources();
+        getServer().getMessenger().registerOutgoingPluginChannel(this, "BungeeCord");
         registerCommands();
         setupIntegrations();
         registerJoinBootstrapListener();
@@ -229,6 +231,7 @@ public class PixCore extends JavaPlugin {
         if (this.pixFfaManager != null) {
             this.pixFfaManager.shutdown(false);
         }
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this, "BungeeCord");
         Bukkit.getScheduler().cancelTasks(this);
         clearAllCaches();
         if (this.hologramManager != null) this.hologramManager.removeAllHolograms();
@@ -297,6 +300,10 @@ public class PixCore extends JavaPlugin {
         registerCommand("pixffa", new PixFfaCommand(this));
         registerCommand("savelayout", new SaveLayoutCommand(this));
         registerCommand("leaderboard", new LeaderboardCommand(this));
+        PunishmentBridgeCommand punishmentBridge = new PunishmentBridgeCommand(this);
+        registerCommand("ban", punishmentBridge);
+        registerCommand("tempban", punishmentBridge);
+        registerCommand("unban", punishmentBridge);
     }
 
     private void registerCommand(String commandName, CommandExecutor executor) {
