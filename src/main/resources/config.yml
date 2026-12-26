@@ -239,3 +239,12 @@ settings:
       bursts: 4
       interval-ticks: 10
       visible-to-match-viewers-only: true
+
+# Practice-origin punishment bridge to SMPCore through Velocity.
+# Set the same secret as plugins/SMPCore/jail.yml -> bridge.secret.
+jail-bridge:
+  enabled: false
+  bridge-secret: ""
+  target-server: "smp"
+  messages:
+    transfer: "&cYour Practice punishment is being processed. Connecting you to SMP..."
