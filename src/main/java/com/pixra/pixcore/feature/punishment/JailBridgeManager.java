@@ -15,8 +15,6 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.*;
 import java.lang.reflect.Method;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
@@ -72,6 +70,8 @@ public final class JailBridgeManager implements Listener, PluginMessageListener 
                 @Override
                 public void entryAdded(Entry entry) {
                     if (!isBan(entry)) return;
+                    UUID uuid = readUuid(entry);
+                    if (uuid != null) recentlyBanned.add(uuid);
                     Bukkit.getScheduler().runTask(plugin, () -> handleBan(entry));
                 }
 
@@ -134,11 +134,12 @@ public final class JailBridgeManager implements Listener, PluginMessageListener 
         if (!shouldRouteScope(entry)) return;
 
         Player target = Bukkit.getPlayer(uuid);
-        String playerName = target != null ? target.getName() : readString(entry, "getUuid");
+        String playerName = target != null ? target.getName() : readString(entry, "getName", "getPlayerName", "getUsername");
         if (playerName == null || playerName.isBlank()) playerName = uuid.toString();
 
         byte[] payload = createBanPayload(uuid, externalId, playerName, entry);
-        recentlyBanned.add(uuid);
+        if (target != null && target.isOnline()) recentlyBanned.add(uuid);
+        else recentlyBanned.remove(uuid);
 
         Player carrier = target != null ? target : firstOnlinePlayer();
         if (carrier == null || !forward(carrier, payload)) {
@@ -172,11 +173,11 @@ public final class JailBridgeManager implements Listener, PluginMessageListener 
     }
 
     private boolean shouldRouteScope(Entry entry) {
-        if (!plugin.getConfig().getBoolean("jail-bridge.route-server-scoped-bans", true)) return true;
         String scope = readString(entry, "getServerScope", "getServer");
-        String practiceScope = plugin.getConfig().getString("jail-bridge.practice-server-scope", "practice");
         if (scope == null || scope.isBlank() || "global".equalsIgnoreCase(scope)) return true;
-        return scope.equalsIgnoreCase(practiceScope) || scope.equalsIgnoreCase("global");
+        if (!plugin.getConfig().getBoolean("jail-bridge.route-server-scoped-bans", true)) return false;
+        String practiceScope = plugin.getConfig().getString("jail-bridge.practice-server-scope", "practice");
+        return scope.equalsIgnoreCase(practiceScope);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
