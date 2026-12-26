@@ -10,7 +10,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerKickEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.plugin.messaging.PluginMessageListener;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.*;
@@ -24,7 +23,7 @@ import java.util.logging.Level;
  * All Bukkit API access is scheduled onto the server thread because LiteBans callbacks
  * may be invoked asynchronously.
  */
-public final class JailBridgeManager implements Listener, PluginMessageListener {
+public final class JailBridgeManager implements Listener {
 
     public static final String BUNGEE_CHANNEL = "BungeeCord";
     public static final String JAIL_CHANNEL = "zero7even:jail";
@@ -62,7 +61,6 @@ public final class JailBridgeManager implements Listener, PluginMessageListener 
         queueFile = new File(plugin.getDataFolder(), "jail-bridge-queue.yml");
         loadQueue();
         Bukkit.getMessenger().registerOutgoingPluginChannel(plugin, BUNGEE_CHANNEL);
-        Bukkit.getMessenger().registerIncomingPluginChannel(plugin, BUNGEE_CHANNEL, this);
         Bukkit.getPluginManager().registerEvents(this, plugin);
 
         try {
@@ -70,8 +68,6 @@ public final class JailBridgeManager implements Listener, PluginMessageListener 
                 @Override
                 public void entryAdded(Entry entry) {
                     if (!isBan(entry)) return;
-                    UUID uuid = readUuid(entry);
-                    if (uuid != null) recentlyBanned.add(uuid);
                     Bukkit.getScheduler().runTask(plugin, () -> handleBan(entry));
                 }
 
@@ -83,7 +79,6 @@ public final class JailBridgeManager implements Listener, PluginMessageListener 
             });
         } catch (Throwable error) {
             Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin, BUNGEE_CHANNEL);
-            Bukkit.getMessenger().unregisterIncomingPluginChannel(plugin, BUNGEE_CHANNEL, this);
             plugin.getLogger().log(Level.SEVERE, "Could not register LiteBans API listener; jail bridge disabled.", error);
             return;
         }
@@ -97,7 +92,6 @@ public final class JailBridgeManager implements Listener, PluginMessageListener 
         if (!enabled) return;
         saveQueue();
         Bukkit.getMessenger().unregisterOutgoingPluginChannel(plugin, BUNGEE_CHANNEL);
-        Bukkit.getMessenger().unregisterIncomingPluginChannel(plugin, BUNGEE_CHANNEL, this);
         enabled = false;
     }
 
@@ -115,10 +109,6 @@ public final class JailBridgeManager implements Listener, PluginMessageListener 
         return targetServer();
     }
 
-    @Override
-    public void onPluginMessageReceived(String channel, Player carrier, byte[] message) {
-        // Reserved for a future delivery acknowledgement from SMPCore.
-    }
 
     private boolean isBan(Entry entry) {
         return entry != null && "ban".equalsIgnoreCase(entry.getType());
