@@ -1,3 +1,15 @@
+# Practice-to-SMPCore punishment bridge. The secret must exactly match SMPCore jail.yml bridge.secret.
+jail-bridge:
+  enabled: false
+  bridge-secret: ""
+  target-server: "smp"
+  transfer-online-banned-player: true
+  transfer-delay-ticks: 10
+  route-server-scoped-bans: true
+  practice-server-scope: "practice"
+  messages:
+    connecting: "&cYour Practice ban is active. Connecting you to SMP jail..."
+
 messages:
   victory:
     title: "&e&lVICTORY!"
