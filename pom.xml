@@ -75,6 +75,14 @@
             <scope>system</scope>
             <systemPath>${project.basedir}/libs/StrikePractice.jar</systemPath>
         </dependency>
+        <!-- LiteBans is a licensed plugin. Place your server-owned API jar at libs/LiteBans.jar. -->
+        <dependency>
+            <groupId>litebans</groupId>
+            <artifactId>litebans-api-local</artifactId>
+            <version>2.18.7</version>
+            <scope>system</scope>
+            <systemPath>${project.basedir}/libs/LiteBans.jar</systemPath>
+        </dependency>
         <dependency>
             <groupId>me.clip</groupId>
             <artifactId>placeholderapi</artifactId>
